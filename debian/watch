@@ -5,8 +5,9 @@ opts="filenamemangle=s|.*/v(\d\S+)\.tar\.gz|immich_$1.orig.tar.gz|" \
   .*/archive/refs/tags/v(\d\S+)\.tar\.gz
 
 # base-images: pinned to the tag server/Dockerfile's base-server-prod references;
-# "ignore" exempts it from the newer-than-main check. Bump the pin in the pattern.
+# "ignore" exempts it from the newer-than-main check. Bump the pin in the URL; the
+# tags page lists only the newest tags.
 opts="component=base-images, \
 filenamemangle=s|.*/(\d{12})\.tar\.gz|base-images-$1.tar.gz|" \
-  https://github.com/immich-app/base-images/tags \
-  .*/archive/refs/tags/(202610291416)\.tar\.gz ignore
+  https://github.com/immich-app/base-images/releases/expanded_assets/202610291416 \
+  .*/archive/refs/tags/(\d{12})\.tar\.gz ignore
