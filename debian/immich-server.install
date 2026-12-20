@@ -3,6 +3,7 @@ build.env usr/share/doc/immich-server
 debian/install/system/server.default usr/share/immich/system
 debian/install/system/server.env usr/share/immich/system
 debian/wrappers/immich-admin usr/sbin
+native/native_core/NOTICES usr/share/doc/immich-server
 packages/plugin-core/dist usr/share/immich/plugin-core
 packages/plugin-core/manifest.json usr/share/immich/plugin-core
 server/bin/get-cpus.sh usr/lib/immich/server/bin

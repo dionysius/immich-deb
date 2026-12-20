@@ -18,6 +18,8 @@ export COREPACK_ENABLE_DOWNLOAD_PROMPT = 0
 # pnpm hardlinks packages from its store (hopefully unlikely that admins put immich folders on different filesystems)
 # even with package-import-method=copy there were some sharp builds hardlinked
 export pnpm_config_store_dir = $(CURDIR)/$(PNPMSTORE)
+# only the web build uses sharp, with its bundled libvips
+export SHARP_IGNORE_GLOBAL_LIBVIPS = true
 
 # export dpkg variables for helper scripts
 export DEB_SOURCE DEB_VERSION DEB_VERSION_UPSTREAM
@@ -51,6 +53,11 @@ UV_VERSION = 0.11.26
 UV_SHA256_x86_64 = 6426a73c3837e6e2483ee344cbc00f36394d179afcba6183cb77437e67db4af0
 UV_SHA256_aarch64 = befa1a59c91e96eb601b0fd9a97c03dd666f17baba644b2b4db9c59a767e387e
 
+# rust toolchain for the native addon, in the version upstream requests
+export RUSTUP_HOME = $(CURDIR)/$(TMPBUILD)/rustup
+export CARGO_HOME = $(CURDIR)/$(TMPBUILD)/cargo
+export RUSTUP_TOOLCHAIN := $(shell sed -n 's/^channel = "\(.*\)"/\1/p' native/crates/native_core_ffi/rust-toolchain.toml)
+
 # Detect systemd major version for service file templating.
 # On bookworm systemd.pc ships with the systemd package; on newer distros it moved to systemd-dev.
 # TODO: once bookworm is phased out, add systemd-dev to Build-Depends and drop the dpkg-query fallback.
@@ -64,9 +71,7 @@ endif
 # - server/Dockerfile
 # - machine-learning/Dockerfile
 
-# sharp is built against the distro libvips (SHARP_FORCE_GLOBAL_LIBVIPS below), so the
-# libvips floor in debian/control must be >= sharp's required minimum. Recheck on version bumps:
-#   curl -s https://registry.npmjs.org/sharp/$(node -p 'require("./server/package.json").dependencies.sharp' | tr -d '^~') | jq -r .config.libvips
+# the libvips floor in debian/control must match native/crates/native_core/build.rs
 
 # immich ships a root Makefile with targets affecting debuild
 %:
@@ -74,6 +79,7 @@ endif
 
 override_dh_auto_clean:
 	rm -rf $(PNPMSTORE)
+	rm -rf native/target native/crates/native_core_node/dist
 	rm -rf server/dist web/build packages/cli/dist packages/plugin-core/dist packages/sdk/dist packages/plugin-sdk/dist
 
 override_dh_auto_configure:
@@ -85,6 +91,9 @@ override_dh_auto_configure:
 	corepack enable
 	corepack prepare pnpm@latest-12 --activate
 	ln -srf node_modules/.bin/pnpm $(TMPBUILD)/bin/pnpm
+
+# obtain the rust toolchain
+	rustup toolchain install $(RUSTUP_TOOLCHAIN) --profile minimal
 
 # obtain extism-js manually (npm doesn't provide it)
 # ref: https://github.com/extism/js-pdk/releases/download/v1.2.0/extism-js-x86_64-linux-v1.2.0.gz
@@ -121,12 +130,14 @@ override_dh_auto_configure:
 
 override_dh_auto_build:
 # we may need to add --cpu and --os to pnpm install and deploy commands for package cross-building
-	SHARP_IGNORE_GLOBAL_LIBVIPS=true pnpm --filter @immich/sdk --filter @immich/plugin-sdk --filter immich build
-	pnpm --filter immich --prod --no-optional deploy $(TMPDEB)/usr/lib/immich/server
-# sharp needs a separate rebuild against the distro libvips: since 0.35.x, forcing it during deploy above no longer takes effect
-	SHARP_FORCE_GLOBAL_LIBVIPS=true pnpm --config.verify-deps-before-run=false --dir $(TMPDEB)/usr/lib/immich/server/node_modules/sharp exec npm run build
+	pnpm --filter @immich/native-core install --frozen-lockfile
+	pnpm --filter @immich/native-core build
 
-	SHARP_IGNORE_GLOBAL_LIBVIPS=true pnpm --filter @immich/sdk --filter immich-web install --frozen-lockfile
+	pnpm --filter @immich/sdk --filter @immich/plugin-sdk --filter immich install --frozen-lockfile
+	pnpm --filter @immich/sdk --filter @immich/plugin-sdk --filter immich build
+	pnpm --filter immich --prod --no-optional deploy $(TMPDEB)/usr/lib/immich/server
+
+	pnpm --filter @immich/sdk --filter immich-web install --frozen-lockfile
 	pnpm --filter @immich/sdk --filter immich-web build
 
 	pnpm --filter @immich/sdk --filter @immich/cli install --frozen-lockfile
@@ -160,6 +171,7 @@ override_dh_auto_build:
 
 # Remove prebuilt native binaries for non-matching architectures in node dependencies
 	find $(TMPDEB)/usr/lib/immich -mindepth 1 -type d -regex ".*/prebuilds/[^/]+" ! -name "linux-$(NODE_ARCH)" -exec rm -r {} +
+	find $(TMPDEB)/usr/lib/immich -regextype posix-extended -type f -regex '.*\.(darwin|linux|win32)-[^/]*\.node' ! -name '*.linux-$(NODE_ARCH)-gnu.node' -delete
 
 # Remove files not used at runtime: source maps, type declarations, typescript sources (node never
 # strips types under node_modules), docs and package-level test/example/tooling directories
@@ -167,8 +179,6 @@ override_dh_auto_build:
 	find $(TMPDEB)/usr/lib/immich -path '*/node_modules/*' -type f \( -iname '*.md' -o -iname 'readme*' -o -iname 'changelog*' -o -iname 'history*' \) ! -iname 'licen*' -delete
 	find $(TMPDEB)/usr/lib/immich -regextype posix-extended -type d \
 	  -regex '.*/node_modules/(@[^/]+/)?[^/.][^/]*/(test|tests|__tests__|coverage|docs?|examples?|benchmarks?|\.github)' -prune -exec rm -r {} +
-# sharp only loads its native module from src/build/Release
-	find $(TMPDEB)/usr/lib/immich -path '*/node_modules/sharp/src/*' -type f ! -regex '.*/src/build/Release/sharp-[^/]*\.node' -delete
 # better-sqlite3 only loads its native module from build/Release
 	find $(TMPDEB)/usr/lib/immich -regextype posix-extended -regex '.*/node_modules/better-sqlite3/(deps|src|binding\.gyp)' -prune -exec rm -r {} +
 # geo-tz: only the default (1970) dataset is used; fail if the server starts importing a subpath
