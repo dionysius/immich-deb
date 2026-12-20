@@ -26,31 +26,21 @@ Author: dionysius <dragon.dionysius@gmail.com>
 Forwarded: no
 --- a/server/src/app.common.ts
 +++ b/server/src/app.common.ts
-@@ -12,7 +12,7 @@
- import { LoggingRepository } from 'src/repositories/logging.repository.js';
- import { bootstrapTelemetry } from 'src/repositories/telemetry.repository.js';
- import { ApiService } from 'src/services/api.service.js';
--import { useSwagger } from 'src/utils/misc.js';
-+import { reportWorkerReady, useSwagger } from 'src/utils/misc.js';
- 
- export function configureTelemetry() {
-   const { telemetry } = new ConfigRepository().getEnv();
-@@ -96,4 +96,5 @@
+@@ -96,4 +96,12 @@
    });
  
    logger.log(`${IMMICH_SERVER_START} on ${await app.getUrl()} [v${serverVersion}] [${environment}] `);
-+  reportWorkerReady();
++
++  // maintenance runs as a worker thread, api as a child process
++  const { parentPort } = process.getBuiltinModule('node:worker_threads');
++  if (parentPort) {
++    parentPort.postMessage('ready');
++  } else {
++    process.send?.('ready');
++  }
  }
 --- a/server/src/main.ts
 +++ b/server/src/main.ts
-@@ -1,6 +1,6 @@
- import { Kysely, sql } from 'kysely';
- import { CommandFactory } from 'nest-commander';
--import { ChildProcess, fork } from 'node:child_process';
-+import { ChildProcess, execFile, fork } from 'node:child_process';
- import { dirname, join } from 'node:path';
- import { Worker } from 'node:worker_threads';
- import { PostgresError } from 'postgres';
 @@ -15,6 +15,9 @@
    /** Currently running workers */
    workers: Partial<Record<ImmichWorker, { kill: (signal: NodeJS.Signals) => Promise<void> | void }>> = {};
@@ -90,7 +80,7 @@ Forwarded: no
 +  /** Tell systemd (Type=notify) that startup finished */
 +  private notifySystemd() {
 +    // node cannot send to the AF_UNIX datagram socket itself
-+    execFile('systemd-notify', ['--ready'], (error) => {
++    process.getBuiltinModule('node:child_process').execFile('systemd-notify', ['--ready'], (error) => {
 +      if (error) {
 +        console.error(`systemd-notify failed: ${error}`);
 +      }
@@ -139,49 +129,15 @@ Forwarded: no
    @OnEvent({ name: 'AppShutdown' })
    onShutdown() {
      this.jobRepository.teardown();
---- a/server/src/utils/misc.ts
-+++ b/server/src/utils/misc.ts
-@@ -11,6 +11,7 @@
- import { get, isArray, isDate, isEmpty, isObject, orderBy, unset } from 'lodash-es';
- import { writeFileSync } from 'node:fs';
- import path from 'node:path';
-+import { parentPort } from 'node:worker_threads';
- import { CLIP_MODEL_INFO, JOBS_ASSET_PAGINATION_SIZE, endpointTags, serverVersion } from 'src/constants.js';
- import { extraModels } from 'src/decorators.js';
- import { SystemConfig } from 'src/dtos/config.dto.js';
-@@ -26,6 +27,15 @@
- export class ImmichStartupError extends Error {}
- export const isStartUpError = (error: unknown): error is ImmichStartupError => error instanceof ImmichStartupError;
- 
-+/** Tell the supervisor (main.ts) that this worker is ready */
-+export const reportWorkerReady = () => {
-+  if (parentPort) {
-+    parentPort.postMessage('ready');
-+  } else {
-+    process.send?.('ready');
-+  }
-+};
-+
- export const getKeyByValue = (object: Record<string, unknown>, value: unknown) =>
-   Object.keys(object).find((key) => object[key] === value);
- 
 --- a/server/src/workers/microservices.ts
 +++ b/server/src/workers/microservices.ts
-@@ -8,7 +8,8 @@
- import { ConfigRepository } from 'src/repositories/config.repository.js';
- import { LoggingRepository } from 'src/repositories/logging.repository.js';
- import { bootstrapTelemetry } from 'src/repositories/telemetry.repository.js';
--import { isStartUpError } from 'src/utils/misc.js';
-+import { QueueService } from 'src/services/queue.service.js';
-+import { isStartUpError, reportWorkerReady } from 'src/utils/misc.js';
- 
- export async function bootstrap() {
-   const { telemetry } = new ConfigRepository().getEnv();
-@@ -30,6 +31,8 @@
+@@ -30,6 +30,10 @@
    await (host ? app.listen(0, host) : app.listen(0));
  
    logger.log(`Immich Microservices is running [v${serverVersion}] [${environment}] `);
-+  reportWorkerReady();
++
++  process.getBuiltinModule('node:worker_threads').parentPort?.postMessage('ready');
++  const { QueueService } = await import('../services/queue.service.js');
 +  await app.get(QueueService).startWorkers();
  }
  
