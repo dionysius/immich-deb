@@ -13,6 +13,8 @@ NODE_ENV=production
 # from mimalloc. Recommended to be enabled but needs to be verified it works
 # with your setup. Obtaining a newer version may be beneficial.
 #LD_PRELOAD=libmimalloc.so.3
+# Return freed memory to the system immediately, as the immich docker image does
+#MIMALLOC_PURGE_DELAY=0
 
 # ImageMagick security policy for the libvips ImageMagick loader, applied on top
 # of the distribution policy (GHSA-q89f-h332-8q2h)
