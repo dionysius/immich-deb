@@ -1,0 +1,15 @@
+Description: server: default machine learning URL to localhost
+ The upstream default is the docker compose service name.
+Author: dionysius <dragon.dionysius@gmail.com>
+Forwarded: not-needed
+--- a/server/src/dtos/config.dto.ts
++++ b/server/src/dtos/config.dto.ts
+@@ -770,7 +770,7 @@
+   },
+   machineLearning: {
+     enabled: true,
+-    urls: ['http://immich-machine-learning:3003'],
++    urls: ['http://localhost:3003'],
+     availabilityChecks: {
+       enabled: true,
+       timeout: 2000,
