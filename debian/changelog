@@ -1,3 +1,16 @@
+immich (4.0.0-1) unstable; urgency=medium
+
+  * update to [4.0.0](https://github.com/immich-app/immich/releases/tag/v4.0.0)
+  * immich-server: replace sharp with the native addon
+  * immich-server: use jellyfin-ffmpeg8
+  * adapt configuration to the IMMICH_CONFIG_* settings
+  * CI: use nodejs 26
+  * README: install nodejs 26
+  * immich-server: simplify the readiness patch
+  * immich-server: exclude more unused files
+
+ -- dionysius <dragon.dionysius@gmail.com>  Sun, 20 Dec 2026 15:06:36 +0100
+
 immich (3.4.3-1) unstable; urgency=medium
 
   * update to [3.4.3](https://github.com/immich-app/immich/releases/tag/v3.4.3)
