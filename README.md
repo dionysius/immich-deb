@@ -12,7 +12,7 @@ Quick all-in-one installation:
 
 ```bash
 sudo apt install curl
-curl -fsSL https://deb.nodesource.com/setup_24.x | sudo bash -
+curl -fsSL https://deb.nodesource.com/setup_26.x | sudo bash -
 curl -fsSL https://apt.crunchy.run/immich/install.sh | sudo bash -
 sudo apt install immich
 ```

@@ -5,6 +5,8 @@ immich-server (4.0.0-1) unstable; urgency=medium
   changes, the three-way merge offered by `ucf` helps to preserve your local
   changes.
 
+  * immich requires NodeJS 26. If you have not upgraded it yet, see
+    https://downloads.nodesource.com/#debian for the apt repository.
   * Settings of the admin web UI can now be set as `IMMICH_CONFIG_*` in
     `/etc/immich/server.env`. They override the value saved in the web UI and
     lock it there.
