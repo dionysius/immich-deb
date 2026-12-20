@@ -9,5 +9,5 @@ opts="filenamemangle=s|.*/v(\d\S+)\.tar\.gz|immich_$1.orig.tar.gz|" \
 # tags page lists only the newest tags.
 opts="component=base-images, \
 filenamemangle=s|.*/(\d{12})\.tar\.gz|base-images-$1.tar.gz|" \
-  https://github.com/immich-app/base-images/releases/expanded_assets/202610291416 \
+  https://github.com/immich-app/base-images/releases/expanded_assets/202612172100 \
   .*/archive/refs/tags/(\d{12})\.tar\.gz ignore
