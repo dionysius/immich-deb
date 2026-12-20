@@ -35,7 +35,7 @@ Forwarded: no
  
  export function configureTelemetry() {
    const { telemetry } = new ConfigRepository().getEnv();
-@@ -97,4 +97,5 @@
+@@ -96,4 +96,5 @@
    });
  
    logger.log(`${IMMICH_SERVER_START} on ${await app.getUrl()} [v${serverVersion}] [${environment}] `);
@@ -109,7 +109,7 @@ Forwarded: no
        this.restarting = true;
 --- a/server/src/services/queue.service.ts
 +++ b/server/src/services/queue.service.ts
-@@ -44,7 +44,7 @@
+@@ -45,7 +45,7 @@
    @OnEvent({ name: 'ConfigInit' })
    async onConfigInit({ newConfig: config }: ArgOf<'ConfigInit'>) {
      if (this.worker === ImmichWorker.Microservices) {
@@ -118,7 +118,7 @@ Forwarded: no
        return;
      }
  
-@@ -82,13 +82,17 @@
+@@ -83,13 +83,17 @@
    @OnEvent({ name: 'AppBootstrap', priority: BootstrapEventPriority.JobService })
    onBootstrap() {
      this.jobRepository.setup(this.services);
@@ -142,13 +142,13 @@ Forwarded: no
 --- a/server/src/utils/misc.ts
 +++ b/server/src/utils/misc.ts
 @@ -11,6 +11,7 @@
- import { cleanupOpenApiDoc } from 'nestjs-zod';
+ import { get, isArray, isDate, isEmpty, isObject, orderBy, unset } from 'lodash-es';
  import { writeFileSync } from 'node:fs';
  import path from 'node:path';
 +import { parentPort } from 'node:worker_threads';
- import picomatch from 'picomatch';
  import { CLIP_MODEL_INFO, JOBS_ASSET_PAGINATION_SIZE, endpointTags, serverVersion } from 'src/constants.js';
  import { extraModels } from 'src/decorators.js';
+ import { SystemConfig } from 'src/dtos/config.dto.js';
 @@ -26,6 +27,15 @@
  export class ImmichStartupError extends Error {}
  export const isStartUpError = (error: unknown): error is ImmichStartupError => error instanceof ImmichStartupError;
@@ -167,7 +167,7 @@ Forwarded: no
  
 --- a/server/src/workers/microservices.ts
 +++ b/server/src/workers/microservices.ts
-@@ -7,7 +7,8 @@
+@@ -8,7 +8,8 @@
  import { ConfigRepository } from 'src/repositories/config.repository.js';
  import { LoggingRepository } from 'src/repositories/logging.repository.js';
  import { bootstrapTelemetry } from 'src/repositories/telemetry.repository.js';
@@ -177,7 +177,7 @@ Forwarded: no
  
  export async function bootstrap() {
    const { telemetry } = new ConfigRepository().getEnv();
-@@ -29,6 +30,8 @@
+@@ -30,6 +31,8 @@
    await (host ? app.listen(0, host) : app.listen(0));
  
    logger.log(`Immich Microservices is running [v${serverVersion}] [${environment}] `);
