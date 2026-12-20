@@ -8,11 +8,10 @@ The easiest way to install immich is using the apt repository on [apt.crunchy.ru
 
 For detailed installation guides, including basic and advanced setup options, see the [Installation Wiki](https://github.com/dionysius/immich-deb/wiki/Installation).
 
-Quick all-in-one installation:
+Quick all-in-one installation, after setting up NodeJS from [nodesource](https://downloads.nodesource.com/#debian):
 
 ```bash
 sudo apt install curl
-curl -fsSL https://deb.nodesource.com/setup_24.x | sudo bash -
 curl -fsSL https://apt.crunchy.run/immich/install.sh | sudo bash -
 sudo apt install immich
 ```
