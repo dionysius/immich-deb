@@ -1,3 +1,21 @@
+immich-server (4.0.0-1) unstable; urgency=medium
+
+  The configuration files in `/etc/immich` and `/etc/default` have been
+  reorganised for immich 4.0. It is advised to review and obtain maintainer
+  changes, the three-way merge offered by `ucf` helps to preserve your local
+  changes.
+
+  * Settings of the admin web UI can now be set as `IMMICH_CONFIG_*` in
+    `/etc/immich/server.env`. They override the value saved in the web UI and
+    lock it there.
+  * `IMMICH_LOG_LEVEL`, `IMMICH_MACHINE_LEARNING_ENABLED` and
+    `IMMICH_MACHINE_LEARNING_URL` were enabled by default in previous versions
+    of `/etc/immich/server.env` and have been replaced by their
+    `IMMICH_CONFIG_*` counterparts, commented out. If you keep them, they lock
+    the respective settings in the web UI.
+
+ -- dionysius <dragon.dionysius@gmail.com>  Sun, 20 Dec 2026 13:53:40 +0100
+
 immich-server (2.7.5-4) unstable; urgency=medium
 
   Restructured the service after discovering that configured immich environment
