@@ -33,8 +33,8 @@ install -d -m 0755 /etc/apt/keyrings
 info "Runtime repos (nodesource + immich apt.crunchy.run), the documented production setup"
 apt-get update -qq
 apt-get install -y -qq curl ca-certificates gnupg
-curl -fsSL https://deb.nodesource.com/setup_24.x | bash -
-# immich apt repo provides the runtime deps (libvips42t64, jellyfin-ffmpeg7, vchord) and, for the
+curl -fsSL https://deb.nodesource.com/setup_26.x | bash -
+# immich apt repo provides the runtime deps (libvips42t64, jellyfin-ffmpeg8, vchord) and, for the
 # repo install source, immich itself. install.sh only configures the repo + signing key.
 curl -fsSL https://apt.crunchy.run/immich/install.sh | bash -
 

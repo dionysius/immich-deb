@@ -24,7 +24,7 @@ jobs:
       architectures: '["amd64", "arm64"]'
       before_build_deps_install: |
         apt-get install -y curl
-        curl -fsSL https://deb.nodesource.com/setup_24.x | bash -
+        curl -fsSL https://deb.nodesource.com/setup_26.x | bash -
         . /etc/os-release
         curl -fsSL "https://build.opensuse.org/projects/home:dionysius:immich/signing_keys/download?kind=gpg" | tee /etc/apt/keyrings/obs-dionysius.asc
         dist="${ID^}_${VERSION_ID}"
