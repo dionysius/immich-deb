@@ -1,4 +1,3 @@
-script-not-executable [usr/lib/immich/server/dist/bin/*.d.ts]
 script-not-executable [usr/lib/immich/server/dist/bin/*.js]
 
 # irrelevant documentation files

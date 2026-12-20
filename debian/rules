@@ -184,6 +184,12 @@ override_dh_auto_build:
 # geo-tz: only the default (1970) dataset is used; fail if the server starts importing a subpath
 	! grep -rqE "[\"']geo-tz/" $(TMPDEB)/usr/lib/immich/server/dist
 	find $(TMPDEB)/usr/lib/immich -path '*/node_modules/geo-tz/data/*' -type f \( -name 'timezones.geojson.*' -o -name 'timezones-now.geojson.*' \) -delete
+# prettier only formats html (emails), swagger-ui and react-dom are never loaded through these bundles
+	find $(TMPDEB)/usr/lib/immich -path '*/node_modules/prettier/plugins/*' ! -name 'html.*' -type f -delete
+	find $(TMPDEB)/usr/lib/immich -path '*/node_modules/swagger-ui-dist/swagger-ui-es-bundle*' -type f -delete
+	find $(TMPDEB)/usr/lib/immich -path '*/node_modules/react-dom/cjs/*' \( -name '*-profiling.*' -o -name '*.bun.*' \) -delete
+	find $(TMPDEB)/usr/lib/immich -path '*/node_modules/exiftool-vendored.pl/*' -name '*.pod' -delete
+	find $(TMPDEB)/usr/lib/immich -path '*/prebuilds/*' -name '*.musl.node' -delete
 	cd $(TMPDEB)/usr/lib/immich/cli && rm -f eslint.config.mjs mise.toml pnpm-lock.yaml pnpm-workspace.yaml README.md LICENSE
 	find $(TMPDEB)/usr/lib/immich -type d -empty -delete
 
