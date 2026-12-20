@@ -1,13 +1,12 @@
 import { schemaDiff, schemaFromCode, schemaFromDatabase } from '@immich/sql-tools';
 import { Injectable } from '@nestjs/common';
 import AsyncLock from 'async-lock';
-import { Kysely, sql } from 'kysely';
+import { IsolationLevel, Kysely, sql } from 'kysely';
 import { FileMigrationProvider, Migrator } from 'kysely/migration';
 import { InjectKysely } from 'nestjs-kysely';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { diff } from 'semver';
-import z from 'zod';
 import {
   EXTENSION_NAMES,
   POSTGRES_VERSION_RANGE,
@@ -18,6 +17,7 @@ import {
   VECTOR_VERSION_RANGE,
   serverVersion,
 } from 'src/constants.js';
+import { TransactionHandle } from 'src/database.js';
 import { GenerateSql } from 'src/decorators.js';
 import { DatabaseExtension, DatabaseLock, VectorIndex } from 'src/enum.js';
 import { ConfigRepository } from 'src/repositories/config.repository.js';
@@ -178,9 +178,10 @@ export class DatabaseRepository {
         continue;
       }
 
+      const includesAll = (...values: string[]) => values.every((v) => row.indexdef.toLowerCase().includes(v));
       switch (vectorExtension) {
         case DatabaseExtension.Vector: {
-          if (!row.indexdef.toLowerCase().includes('using hnsw')) {
+          if (!includesAll('halfvec', 'using hnsw')) {
             promises.push(this.reindexVectors(indexName));
           }
           break;
@@ -193,7 +194,7 @@ export class DatabaseRepository {
               const targetLists = this.targetListCount(count);
               this.logger.log(`targetLists=${targetLists}, current=${lists} for ${indexName} of ${count} rows`);
               if (
-                !row.indexdef.toLowerCase().includes('using vchordrq') ||
+                !includesAll('halfvec', 'using vchordrq') ||
                 // slack factor is to avoid frequent reindexing if the count is borderline
                 (lists !== targetLists && lists !== this.targetListCount(count * VECTORCHORD_LIST_SLACK_FACTOR))
               ) {
@@ -227,6 +228,7 @@ export class DatabaseRepository {
       );
       return;
     }
+    await sql`ALTER TABLE ${sql.raw(table)} SET (toast_tuple_target = 8160)`.execute(this.db);
     const dimSize = await this.getDimensionSize(table);
     lists ||= this.targetListCount(await this.getRowCount(table));
     await this.db.transaction().execute(async (tx) => {
@@ -243,7 +245,7 @@ export class DatabaseRepository {
       await sql`
         ALTER TABLE ${sql.raw(table)}
         ALTER COLUMN embedding
-        SET DATA TYPE vector(${sql.raw(String(dimSize))})
+        SET DATA TYPE halfvec(${sql.raw(String(dimSize))})
       `.execute(tx);
       await sql.raw(vectorIndexQuery({ vectorExtension, table, indexName, lists })).execute(tx);
     });
@@ -254,6 +256,7 @@ export class DatabaseRepository {
   async vacuum({ analyze = false, table }: { analyze?: boolean; table?: keyof DB } = {}): Promise<void> {
     try {
       await sql`VACUUM ${sql.raw(analyze ? 'ANALYZE' : '')} ${sql.raw(table ?? '')}`.execute(this.db);
+      this.logger.log(`Vacuumed ${table ?? 'database'} with analyze=${analyze}`);
     } catch (error) {
       this.logger.warn(`Failed to vacuum ${table || 'database'}: ${error}`);
       this.logger.warn('If using Docker, consider increasing shm_size for the database.');
@@ -309,13 +312,7 @@ export class DatabaseRepository {
     `.execute(this.db);
 
     const dimSize = rows[0]?.dimsize;
-    if (
-      !z
-        .int()
-        .min(1)
-        .max(2 ** 16)
-        .safeParse(dimSize).success
-    ) {
+    if (!(dimSize >= 1 && dimSize <= 2 ** 16)) {
       this.logger.warn(`Could not retrieve dimension size of column '${column}' in table '${table}', assuming 512`);
       return 512;
     }
@@ -323,16 +320,6 @@ export class DatabaseRepository {
   }
 
   async setDimensionSize(dimSize: number): Promise<void> {
-    if (
-      !z
-        .int()
-        .min(1)
-        .max(2 ** 16)
-        .safeParse(dimSize).success
-    ) {
-      throw new Error(`Invalid CLIP dimension size: ${dimSize}`);
-    }
-
     // this is done in two transactions to handle concurrent writes
     await this.db.transaction().execute(async (trx) => {
       await sql`delete from ${sql.table('smart_search')}`.execute(trx);
@@ -347,7 +334,7 @@ export class DatabaseRepository {
       await sql`drop index if exists clip_index`.execute(trx);
       await trx.schema
         .alterTable('smart_search')
-        .alterColumn('embedding', (col) => col.setDataType(sql.raw(`vector(${dimSize})`)))
+        .alterColumn('embedding', (col) => col.setDataType(sql.raw(`halfvec(${dimSize})`)))
         .execute();
       await sql
         .raw(vectorIndexQuery({ vectorExtension, table: 'smart_search', indexName: VectorIndex.Clip }))
@@ -356,7 +343,7 @@ export class DatabaseRepository {
     });
     probes[VectorIndex.Clip] = 1;
 
-    await sql`vacuum analyze ${sql.table('smart_search')}`.execute(this.db);
+    await this.vacuum({ analyze: true, table: 'smart_search' });
   }
 
   async deleteAllSearchEmbeddings(): Promise<void> {
@@ -402,7 +389,7 @@ export class DatabaseRepository {
       this.logger.error(`Migrations failed: ${error}`);
 
       const missing =
-        error instanceof Error ? error.message.match(/previously executed migration (.+) is missing/u) : null;
+        error instanceof Error ? /previously executed migration (.+) is missing/u.exec(error.message) : null;
       if (missing) {
         throw new Error(
           `Migration "${missing[1]}" was already applied to this database but is not in this version of Immich (${serverVersion}). ` +
@@ -484,6 +471,10 @@ export class DatabaseRepository {
 
   async wait(lock: DatabaseLock): Promise<void> {
     await this.asyncLock.acquire(DatabaseLock[lock], () => {});
+  }
+
+  async transaction(isolationLevel: IsolationLevel) {
+    return new TransactionHandle(await this.db.startTransaction().setIsolationLevel(isolationLevel).execute());
   }
 
   private async acquireLock(lock: DatabaseLock, connection: Kysely<DB>): Promise<void> {

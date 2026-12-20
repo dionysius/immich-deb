@@ -1,4 +1,4 @@
-FROM node:24.22.1-trixie-slim@sha256:43b9ba1142b8dcf33fa8f922ca1be85714adc444e0586c7cf7726daaeabc1bea AS base
+FROM node:26.15.1-trixie-slim@sha256:4c639e467eb49f2898bf18c790355d70dbc50d4b179af2370e202e30e57d96bf AS base
 ARG DEBIAN_FRONTEND=noninteractive
 
 WORKDIR /usr/src/app
@@ -53,6 +53,7 @@ RUN ./configure-apt.sh && \
   postgresql-client-16 \
   postgresql-client-17 \
   postgresql-client-18 \
+  postgresql-client-19 \
   pigz \
   tini \
   make \
@@ -101,6 +102,11 @@ FROM base AS libjxl
 COPY sources/libjxl.json sources/libjxl.sh ./
 RUN ./libjxl.sh
 
+FROM base AS libultrahdr
+
+COPY sources/libultrahdr.json sources/libultrahdr.sh ./
+RUN ./libultrahdr.sh
+
 FROM base AS libraw
 
 COPY sources/libraw.json sources/libraw.sh ./
@@ -114,13 +120,16 @@ COPY --from=libheif /usr/local/include/libheif/ /usr/local/include/libheif/
 COPY --from=libjxl /usr/local/lib/ /usr/local/lib/libjxl/
 COPY --from=libjxl /usr/local/include/jxl/ /usr/local/include/jxl/
 
+COPY --from=libultrahdr /usr/local/lib/ /usr/local/lib/libultrahdr/
+COPY --from=libultrahdr /usr/local/include/ultrahdr_api.h /usr/local/include/
+
 COPY --from=jpegli /usr/local/lib/ /usr/local/lib/jpegli/
 COPY --from=jpegli /usr/local/include/jconfig.h /usr/local/include/jmorecfg.h /usr/local/include/jpeglib.h /usr/local/include/
 
 # COPY resolves symlinks unless copying the enclosing folder, so this is a workaround to get the correct result.
-RUN cp -r /usr/local/lib/libheif/libheif* /usr/local/lib/libjxl/libjxl* /usr/local/lib/jpegli/libjpeg.so* /usr/local/lib && \
-  mv /usr/local/lib/libheif/pkgconfig/* /usr/local/lib/libjxl/pkgconfig/* /usr/local/lib/pkgconfig && \
-  rm -r /usr/local/lib/libheif /usr/local/lib/libjxl /usr/local/lib/jpegli
+RUN cp -r /usr/local/lib/libheif/libheif* /usr/local/lib/libjxl/libjxl* /usr/local/lib/libultrahdr/libuhdr* /usr/local/lib/jpegli/libjpeg.so* /usr/local/lib && \
+  mv /usr/local/lib/libheif/pkgconfig/* /usr/local/lib/libjxl/pkgconfig/* /usr/local/lib/libultrahdr/pkgconfig/* /usr/local/lib/pkgconfig && \
+  rm -r /usr/local/lib/libheif /usr/local/lib/libjxl /usr/local/lib/libultrahdr /usr/local/lib/jpegli
 
 COPY sources/imagemagick.json sources/imagemagick.sh ./
 RUN ./imagemagick.sh
@@ -128,7 +137,6 @@ RUN ./imagemagick.sh
 FROM imagemagick AS libvips
 
 COPY sources/libvips.json sources/libvips.sh ./
-COPY sources/libvips-patches/ ./libvips-patches/
 RUN ./libvips.sh
 
 FROM base AS dev
@@ -159,7 +167,7 @@ RUN jq -n \
   '{sources: $sources[0], packages: $packages[0]}' \
   > /build/build-lock.json
 
-FROM node:24.22.1-trixie-slim@sha256:43b9ba1142b8dcf33fa8f922ca1be85714adc444e0586c7cf7726daaeabc1bea AS prod
+FROM node:26.15.1-trixie-slim@sha256:4c639e467eb49f2898bf18c790355d70dbc50d4b179af2370e202e30e57d96bf AS prod
 ARG DEBIAN_FRONTEND=noninteractive
 
 # renovate: datasource=custom.intel-igc depName=intel/intel-graphics-compiler
@@ -208,6 +216,7 @@ RUN ./configure-apt.sh && \
   postgresql-client-16 \
   postgresql-client-17 \
   postgresql-client-18 \
+  postgresql-client-19 \
   pigz \
   libio-compress-brotli-perl \
   libwebp7 \
