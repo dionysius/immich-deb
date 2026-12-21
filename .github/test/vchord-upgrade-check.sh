@@ -15,14 +15,14 @@
 # vchord version moves.
 #
 # Usage:  vchord-upgrade-check.sh [--out FILE]     # --out: append the result table to FILE
-# Env:    VCHORD_TARGET  version to upgrade to (default 1.1.1)
-#         VCHORD_REPO    GitHub owner/repo providing the .deb (default supervc-stack/VectorChord)
+# Env:    VCHORD_TARGET  version to upgrade to (default 1.5.0)
+#         VCHORD_REPO    GitHub owner/repo providing the .deb (default pgsty/vchord)
 #         VCHORD_REV     debian revision of the upstream .deb (default 1)
 #         DBNAME         immich database (default immich)
 set -u
 OUT="${OUT:-/dev/stdout}"
-VCHORD_TARGET="${VCHORD_TARGET:-1.1.1}"
-VCHORD_REPO="${VCHORD_REPO:-supervc-stack/VectorChord}"
+VCHORD_TARGET="${VCHORD_TARGET:-1.5.0}"
+VCHORD_REPO="${VCHORD_REPO:-pgsty/vchord}"
 VCHORD_REV="${VCHORD_REV:-1}"
 DBNAME="${DBNAME:-immich}"
 

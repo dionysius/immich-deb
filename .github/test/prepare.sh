@@ -14,6 +14,8 @@
 # Usage:  prepare.sh artifacts <DIR>
 #         prepare.sh apt
 # Env:    USE_PGDG=1    force-add the PostgreSQL Apt repo regardless of distro
+#         VCHORD_BASELINE  vchord version to install before immich's first start (e.g. 1.1.1), so
+#                          vchord-upgrade-check.sh has an upgrade to test; skipped where unavailable
 #         DB_PASSWORD   password for the immich role (default matches the shipped server.env)
 set -eu
 export DEBIAN_FRONTEND=noninteractive
@@ -61,6 +63,18 @@ else
   apt-get install -y immich immich-cli
 fi
 echo "--- installed ---"; dpkg -l 'immich*' | awk '/^ii/{print $2, $3}'
+
+if [ -n "${VCHORD_BASELINE:-}" ]; then
+  info "vchord baseline $VCHORD_BASELINE"
+  for pkg in $(dpkg-query -W -f='${db:Status-Abbrev} ${Package}\n' 'postgresql-*-vchord' 2>/dev/null | awk '/^ii/{print $2}'); do
+    ver=$(apt-cache madison "$pkg" | awk -v v="$VCHORD_BASELINE" 'index($3, v "-") == 1 {print $3; exit}')
+    if [ -n "$ver" ]; then
+      apt-get install -y -qq --allow-downgrades "$pkg=$ver"
+    else
+      echo "$pkg $VCHORD_BASELINE is not available, keeping $(dpkg-query -W -f='${Version}' "$pkg")"
+    fi
+  done
+fi
 
 for _ in $(seq 30); do runuser -u postgres -- pg_isready -q && break; sleep 1; done
 runuser -u postgres -- pg_isready -q || error 5 "postgres did not become ready within 30s"
