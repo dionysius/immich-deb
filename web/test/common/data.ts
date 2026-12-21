@@ -19,6 +19,7 @@ import {
   type ActivityResponseDto,
   type AdminConfigDto,
   type AdminConfigFieldDto,
+  type AlbumContributionResponseDto,
   type AlbumResponseDto,
   type AlbumUserRole,
   type ApiKeyResponseDto,
@@ -540,6 +541,16 @@ export class MockData {
       endDate: assets[0]?.fileCreatedAt,
       lastModifiedAssetTimestamp: assets[0]?.fileCreatedAt,
     };
+  }
+
+  albumContributions(albumId: string): AlbumContributionResponseDto[] {
+    const counts = new Map<string, number>();
+    for (const asset of this.timelineAssets({ albumId })) {
+      counts.set(asset.ownerId, (counts.get(asset.ownerId) ?? 0) + 1);
+    }
+    return Array.from(counts, ([userId, assetCount]) => ({ userId, assetCount })).sort(
+      (a, b) => b.assetCount - a.assetCount,
+    );
   }
 
   timelineAssets(filter: TimelineFilter = {}) {

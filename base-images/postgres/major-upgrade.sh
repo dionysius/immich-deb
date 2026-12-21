@@ -78,7 +78,7 @@ main() {
   mkdir "$WORK"
   if ! getent passwd "$(id -u)" >/dev/null; then fake_passwd_entry; fi # a rootless container may run as any uid
   init_staged_cluster
-  drop_vchord_from_old_cluster
+  drop_vector_extensions_from_old_cluster
   transfer_with_pg_upgrade
   copy_config_files # after the transfer: the old pg_hba.conf could lock pg_upgrade out of the new cluster
   log "Committing the new cluster"
@@ -105,28 +105,48 @@ init_staged_cluster() {
   "$NEW_BIN/initdb" --no-sync -D "$STAGED_CLUSTER" -U "$PGUSER" -A trust "$checksums" >/dev/null # pg_upgrade syncs it later
 }
 
-drop_vchord_from_old_cluster() { # pg_upgrade cannot transfer it across vchord versions
-  log "Dropping the vchord extension"
-  local dropped=
+drop_vector_extensions_from_old_cluster() { # pg_upgrade cannot transfer them across versions
+  log "Dropping the vchord and pgvecto.rs extensions"
+  local database databases
   "$OLD_BIN/pg_ctl" -D "$OLD_CLUSTER" -w -l "$WORK/old.log" \
     -o "-k $WORK -c listen_addresses= -c shared_preload_libraries=vchord.so" start >/dev/null ||
     { cat "$WORK/old.log"; die "The old cluster failed to start"; }
-  if "$NEW_BIN/psql" -X -q -h "$WORK" -c "DROP EXTENSION IF EXISTS vchord CASCADE"; then dropped=1; fi
-  "$OLD_BIN/pg_ctl" -D "$OLD_CLUSTER" -m fast -w stop >/dev/null # also when the drop failed
-  [[ -n $dropped ]] || die "Could not drop vchord from the old cluster"
+  trap '"$OLD_BIN/pg_ctl" -D "$OLD_CLUSTER" -m fast -w stop >/dev/null; trap - EXIT RETURN' EXIT RETURN
+  databases="$("$NEW_BIN/psql" -X -At -h "$WORK" -c "SELECT datname FROM pg_database WHERE datallowconn")" ||
+    die "Could not connect to the old cluster as $PGUSER"
+  while IFS= read -r database; do
+    "$NEW_BIN/psql" -X -q -h "$WORK" -d "$database" -v ON_ERROR_STOP=1 \
+      -c "DROP EXTENSION IF EXISTS vectors" -c "DROP EXTENSION IF EXISTS vchord CASCADE" ||
+      die "Could not drop vchord or pgvecto.rs from the '$database' database of the old cluster" \
+        "If pgvecto.rs is still in use, at your risk, you may start the previous image and remove the extension" \
+        "by connecting to the '$database' database and running 'DROP EXTENSION IF EXISTS vectors CASCADE;'." \
+        "This deletes the embeddings in '$database' associated with pgvecto.rs."
+  done <<<"$databases"
 }
 
 transfer_with_pg_upgrade() {
+  local mode=--copy-file-range
   log "Transferring $OLD_MAJOR -> $NEW_MAJOR"
-  (cd "$WORK" && "$NEW_BIN/pg_upgrade" --copy-file-range \
-    --old-bindir="$OLD_BIN" --new-bindir="$NEW_BIN" \
-    --old-datadir="$OLD_CLUSTER" --new-datadir="$STAGED_CLUSTER" \
-    --socketdir="$WORK" >"$WORK/pg_upgrade.log" 2>&1) || {
+  while true; do
+    if (cd "$WORK" && LC_MESSAGES=C "$NEW_BIN/pg_upgrade" "$mode" \
+      --old-bindir="$OLD_BIN" --new-bindir="$NEW_BIN" \
+      --old-datadir="$OLD_CLUSTER" --new-datadir="$STAGED_CLUSTER" \
+      --old-options "-c shared_preload_libraries=vchord.so" \
+      --socketdir="$WORK" >"$WORK/pg_upgrade.log" 2>&1); then
+      return
+    fi
+    if [[ $mode == --copy-file-range ]] && grep -q 'could not copy file range' "$WORK/pg_upgrade.log"; then
+      warn "copy_file_range is not supported on this host/filesystem; retrying with --copy"
+      rm -rf "$STAGED_CLUSTER"
+      init_staged_cluster
+      mode=--copy
+      continue
+    fi
     cat "$WORK/pg_upgrade.log"
     find "$STAGED_CLUSTER/pg_upgrade_output.d" -type f \( -name '*.log' -o -name '*.txt' \) -exec tail -n 20 -v {} + || true
     rm -rf "$STAGED_CLUSTER"
     die "pg_upgrade failed; try again after addressing the above issues"
-  }
+  done
 }
 
 copy_config_files() {
@@ -134,6 +154,7 @@ copy_config_files() {
   for file in "${CONFIG_FILES[@]}"; do
     if [[ -f $OLD_CLUSTER/$file ]]; then cp "$OLD_CLUSTER/$file" "$STAGED_CLUSTER/"; fi
   done
+  sed -i '/^\s*shared_preload_libraries.*vectors/d' "$STAGED_CLUSTER"/postgresql*.conf # ensure no vectors preload
 }
 
 archive_old_cluster() {

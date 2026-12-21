@@ -2,7 +2,7 @@
   import HeaderActionButton from '#lib/components/HeaderActionButton.svelte';
   import AlbumSharedLink from '#lib/components/album-page/AlbumSharedLink.svelte';
   import UserAvatar from '#lib/components/shared-components/UserAvatar.svelte';
-  import { getAlbumQuery, updateAlbumInfoMutation } from '#lib/queries/album.query.ts';
+  import { getAlbumContributionsQuery, getAlbumQuery, updateAlbumInfoMutation } from '#lib/queries/album.query.ts';
   import { createQuery, executeMutation } from '#lib/queries/client.ts';
   import { getAllSharedLinksQuery } from '#lib/queries/shared-link.query.ts';
   import {
@@ -31,6 +31,13 @@
 
   const query = createQuery(() => getAlbumQuery(initialAlbum.id));
   const album = $derived(query.data ?? initialAlbum);
+  const contributionsQuery = createQuery(() => ({
+    ...getAlbumContributionsQuery(initialAlbum.id),
+    enabled: album.shared,
+  }));
+  const contributions = $derived(
+    Object.fromEntries(contributionsQuery.data?.map(({ userId, assetCount }) => [userId, assetCount]) ?? []),
+  );
 
   // TODO: migrate the pending values to optimistic query updates
   const pendingRoles = new SvelteMap<string, AlbumUserRole>();
@@ -111,7 +118,14 @@
                 <div>
                   <UserAvatar {user} size="md" />
                 </div>
-                <Text size="small">{user.name}</Text>
+                <div>
+                  <Text size="small">{user.name}</Text>
+                  {#if contributions[user.id] !== undefined}
+                    <Text size="tiny" color="muted">
+                      {$t('items_count', { values: { count: contributions[user.id] } })}
+                    </Text>
+                  {/if}
+                </div>
               </div>
               <Field class="w-32" disabled={readOnly || role === AlbumUserRole.Owner}>
                 <Select
