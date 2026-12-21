@@ -159,7 +159,7 @@ Pre-Depends: ${misc:Pre-Depends},
 # https://docs.immich.app/administration/postgres-standalone/#prerequisites -> supported versions
 Depends: postgresql-19 | postgresql-18 | postgresql-17 | postgresql-16,
          postgresql-pgvector (>= 0.7) | postgresql-19-pgvector (>= 0.7) | postgresql-18-pgvector (>= 0.7) | postgresql-17-pgvector (>= 0.7) | postgresql-16-pgvector (>= 0.7),
-         postgresql-vchord (>= 0.3) | postgresql-19-vchord (>= 0.3) | postgresql-18-vchord (>= 0.3) | postgresql-17-vchord (>= 0.3) | postgresql-16-vchord (>= 0.3),
+         postgresql-vchord (>= 0.4) | postgresql-19-vchord (>= 0.4) | postgresql-18-vchord (>= 0.4) | postgresql-17-vchord (>= 0.4) | postgresql-16-vchord (>= 0.4),
          ${misc:Depends},
 Built-Using: ${misc:Built-Using},
 Description: Self-hosted photo and video management solution - db requirements
