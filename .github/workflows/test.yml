@@ -94,7 +94,7 @@ jobs:
         uses: dionysius/incus-zabbly-actions/exec@v1
         with:
           instance: immich-test
-          run: .github/test/prepare.sh artifacts "$PWD/artifacts"
+          run: VCHORD_BASELINE=1.1.1 .github/test/prepare.sh artifacts "$PWD/artifacts"
 
       - name: Boot-check
         uses: dionysius/incus-zabbly-actions/exec@v1
@@ -103,9 +103,9 @@ jobs:
           run: bash .github/test/boot-check.sh --out "$GITHUB_STEP_SUMMARY"
 
       - name: vchord upgrade trigger
-        # Baseline vchord comes from the production apt repo (1.0.0); upgrade to a newer upstream
-        # .deb (1.1.1) manually and assert immich-db-reqs' dpkg trigger auto-restarts postgres +
-        # immich-server so the extension update succeeds. See .github/test/vchord-upgrade-check.sh.
+        # Baseline vchord 1.1.1 comes from prepare.sh; upgrade to the upstream 1.5.0 .deb manually and
+        # assert immich-db-reqs' dpkg trigger auto-restarts postgres + immich-server so the extension
+        # update succeeds. See .github/test/vchord-upgrade-check.sh.
         uses: dionysius/incus-zabbly-actions/exec@v1
         with:
           instance: immich-test
