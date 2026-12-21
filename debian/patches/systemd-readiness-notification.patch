@@ -2,22 +2,21 @@ Description: server: notify systemd once every worker is ready
  Each worker reports to the supervisor (main.ts) once it is ready. Once all
  started workers have reported, the supervisor runs its onAllReady hook, which
  sends READY=1 via systemd-notify when NOTIFY_SOCKET is set. Type=notify units
- thus become active only when immich actually serves, for any
+ thus become active once the web UI and API answer, for any
  IMMICH_WORKERS_INCLUDE/EXCLUDE combination.
  .
  Ready points:
   - api and maintenance: after listening, which follows their bootstrap,
     including database and vector extension migrations.
-  - microservices: after its whole bootstrap (every AppBootstrap and ConfigInit
-    handler, e.g. geodata import and plugin load) and listen. A failing
-    bootstrap step exits the server, and PostgreSQL may restart as soon as a
-    start returned (e.g. immich-db-reqs' vchord trigger in the same apt run).
+  - microservices: in QueueService's AppBootstrap handler, which runs after
+    the database and vector extension migrations and before the rest of the
+    bootstrap (e.g. geodata import, plugin load).
  .
- Microservices starts its job workers only after reporting ready, not in
- QueueService's AppBootstrap handler: its worker thread shares the libuv
- threadpool with job I/O, which on slow storage blocks the remaining bootstrap
- indefinitely. Queue concurrency is applied when the job workers start, as
- ConfigInit runs before they exist.
+ Microservices starts its job workers only after its whole bootstrap and
+ listen, not in QueueService's AppBootstrap handler: its worker thread shares
+ the libuv threadpool with job I/O, which on slow storage blocks the remaining
+ bootstrap indefinitely. Queue concurrency is applied when the job workers
+ start, as ConfigInit runs before they exist.
  .
  The ready report stays off the threadpool: postMessage, process.send and
  spawning systemd-notify do not use it. systemd-notify runs as a child of the
@@ -108,7 +107,7 @@ Forwarded: no
        return;
      }
  
-@@ -83,13 +83,17 @@
+@@ -83,13 +83,19 @@
    @OnEvent({ name: 'AppBootstrap', priority: BootstrapEventPriority.JobService })
    onBootstrap() {
      this.jobRepository.setup(this.services);
@@ -117,6 +116,8 @@ Forwarded: no
 -    } else if (this.worker === ImmichWorker.Api) {
 +    if (this.worker === ImmichWorker.Api) {
        this.jobRepository.watchWorkers();
++    } else if (this.worker === ImmichWorker.Microservices) {
++      process.getBuiltinModule('node:worker_threads').parentPort?.postMessage('ready');
      }
    }
  
@@ -131,12 +132,11 @@ Forwarded: no
      this.jobRepository.teardown();
 --- a/server/src/workers/microservices.ts
 +++ b/server/src/workers/microservices.ts
-@@ -30,6 +30,10 @@
+@@ -30,6 +30,9 @@
    await (host ? app.listen(0, host) : app.listen(0));
  
    logger.log(`Immich Microservices is running [v${serverVersion}] [${environment}] `);
 +
-+  process.getBuiltinModule('node:worker_threads').parentPort?.postMessage('ready');
 +  const { QueueService } = await import('../services/queue.service.js');
 +  await app.get(QueueService).startWorkers();
  }
