@@ -1,3 +1,11 @@
+immich (4.0.1-1) unstable; urgency=medium
+
+  * update to [4.0.1](https://github.com/immich-app/immich/releases/tag/v4.0.1)
+  * immich-server: drop the plugin upgrade patch, included upstream
+  * immich-db-reqs: require vectorchord 0.4
+
+ -- dionysius <dragon.dionysius@gmail.com>  Mon, 21 Dec 2026 19:37:28 +0100
+
 immich (4.0.0-1) unstable; urgency=medium
 
   * update to [4.0.0](https://github.com/immich-app/immich/releases/tag/v4.0.0)
